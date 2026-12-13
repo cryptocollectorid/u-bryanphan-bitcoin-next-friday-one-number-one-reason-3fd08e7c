@@ -13,21 +13,70 @@ const LINE =
 const MAX_WORDS = 30;
 
 function validate(line: string): void {
-  if (line.includes("\n") || line.includes("\r")) {
-    throw new Error("entry must be exactly one line");
+  if (line.length === 0) {
+    throw new Error("entry is empty: expected '<$NN,NNN> next Friday: <reason>.'");
   }
-  const words = line.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) throw new Error("entry is empty");
+  if (line.includes("\n") || line.includes("\r")) {
+    throw new Error("entry must be exactly one line: found a line break");
+  }
+  if (line !== line.trim()) {
+    throw new Error("entry must not have leading or trailing whitespace");
+  }
+  // Single spaces only: tabs and runs of 2+ spaces would make the printed
+  // line differ byte-for-byte from a cleanly typeset copy of the same words.
+  const tabAt = line.indexOf("\t");
+  if (tabAt !== -1) {
+    throw new Error(`entry must use single spaces only: found a tab at index ${tabAt}`);
+  }
+  const doubleSpace = / {2,}/.exec(line);
+  if (doubleSpace) {
+    throw new Error(
+      `entry must use single spaces only: found ${doubleSpace[0].length} ` +
+        `consecutive spaces at index ${doubleSpace.index}`,
+    );
+  }
+  if (/ [.,:;!?]/.test(line)) {
+    throw new Error("entry must not put a space before punctuation");
+  }
+
+  const words = line.split(" ");
   if (words.length > MAX_WORDS) {
     throw new Error(`entry is ${words.length} words, cap is ${MAX_WORDS}`);
   }
-  // Must contain an exact dollar number with comma grouping, e.g. $49,380.
-  if (!/\$\d{1,3}(,\d{3})+/.test(line)) {
-    throw new Error("entry must contain an exact $ number with commas");
+
+  // Exactly the target-price pattern, anchored at the start: a five-figure
+  // BTC price with comma grouping and no cents, then "next Friday: ",
+  // then the reason, ending in a single full stop. This rejects lookalikes
+  // such as "$49380 next Friday:", "$49,380.00 next Friday:", and a price
+  // buried mid-sentence instead of leading the line.
+  const target = /^\$(\d{2}),(\d{3}) next Friday: (\S.*)\.$/.exec(line);
+  if (!target) {
+    throw new Error(
+      "entry must match exactly '$NN,NNN next Friday: <reason>.' " +
+        "(comma-grouped five-figure price, no cents, one trailing period)",
+    );
   }
+  if (target[3].endsWith(".")) {
+    throw new Error("entry must end with a single period, not '..' or an ellipsis");
+  }
+  if (target[3].includes(":")) {
+    throw new Error("entry must have exactly one colon, after 'next Friday'");
+  }
+
+  // Every dollar amount anywhere in the line (target and any level named in
+  // the reason) must be fully comma-grouped: reject "$48400" and "$48,40".
+  for (const amount of line.matchAll(/\$[0-9][0-9,]*/g)) {
+    if (!/^\$\d{1,3}(,\d{3})+$/.test(amount[0])) {
+      throw new Error(
+        `dollar amount '${amount[0]}' at index ${amount.index} is not ` +
+          "comma-grouped (expected e.g. '$48,400')",
+      );
+    }
+  }
+
   // No range: reject en-dash/em-dash/hyphen between two numbers and "to $".
   if (/\$\d[\d,]*\s*[-–—]\s*\$?\d/.test(line) || /\bto\s+\$/.test(line)) {
-    throw new Error("entry must give one number, not a range");
+    throw new Error("entry must give one target number, not a range");
   }
 }
 
