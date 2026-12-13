@@ -1,0 +1,1 @@
+{"description":"Bitcoin Next Friday: One Number, One Reason — one short line with a single exact Bitcoin USD number for Friday 18 Dec 2026 and one concrete reason.","license":"MIT","name":"u-bryanphan-bitcoin-next-friday-one-number-one-reason-3fd08e7c","private":true,"scripts":{"start":"node main.ts"},"type":"module","version":"1.0.0"}
