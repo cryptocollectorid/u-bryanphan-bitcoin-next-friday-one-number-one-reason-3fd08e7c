@@ -3,7 +3,7 @@
 // (Friday 18 Dec 2026) plus the sharpest single reason behind it.
 // Deterministic, Node 22+ stdlib only, no network, no randomness.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -78,6 +78,28 @@ function validate(line: string): void {
   if (/\$\d[\d,]*\s*[-–—]\s*\$?\d/.test(line) || /\bto\s+\$/.test(line)) {
     throw new Error("entry must give one target number, not a range");
   }
+
+  // The reason must be substantive, not a stub: at least eight words, so the
+  // single mechanism (trigger, flow, backdrop) is actually stated.
+  const reasonWords = target[3].split(" ");
+  if (reasonWords.length < 8) {
+    throw new Error(
+      `reason is ${reasonWords.length} words, need at least 8 for one concrete mechanism`,
+    );
+  }
+
+  // Internal consistency of the squeeze call: any level named in the reason
+  // is a trigger the price must reclaim, so it must sit strictly below the
+  // target. A trigger at or above the target would contradict the mechanism.
+  const targetUsd = Number(`${target[1]}${target[2]}`);
+  for (const amount of target[3].matchAll(/\$([0-9,]+)/g)) {
+    const levelUsd = Number(amount[1].replaceAll(",", ""));
+    if (levelUsd >= targetUsd) {
+      throw new Error(
+        `trigger level '$${amount[1]}' must be below the $${target[1]},${target[2]} target`,
+      );
+    }
+  }
 }
 
 validate(LINE);
@@ -97,5 +119,15 @@ for (const target of candidates) {
   }
 }
 if (!written) throw new Error("could not write entry.txt to any output path");
+
+// Read-back check: what landed on disk must be byte-for-byte the validated
+// line plus one trailing newline — no truncation, encoding drift, or extra
+// blank line between printing and the file a grader reads.
+const onDisk = readFileSync(written, "utf8");
+if (onDisk !== LINE + "\n") {
+  throw new Error(
+    `entry.txt mismatch: expected ${JSON.stringify(LINE + "\n")}, got ${JSON.stringify(onDisk)}`,
+  );
+}
 
 console.log(LINE);
